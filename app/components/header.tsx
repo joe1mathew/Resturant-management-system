@@ -59,9 +59,13 @@ export default function Header() {
               {hydrated ? count : 0}
             </span>
           </Link>
-          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-            <span className="material-symbols-outlined text-on-primary text-[18px]">person</span>
-          </div>
+          <Link
+            aria-label="Admin profile login"
+            className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary hover:bg-primary-fixed transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            href="/admin/login"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">person</span>
+          </Link>
         </div>
       </div>
     </header>

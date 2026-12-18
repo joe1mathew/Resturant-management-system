@@ -2,34 +2,18 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Footer from './footer';
 import Header from './header';
 import { useCart } from './cart-provider';
-
-const gallery = [
-  {
-    src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCldAJK81kjkz4yYR57pU-oTwbGP_AOGeZ2EV6BPklsNrYwBG_FcK9dis-ex5AAfe--j8tYx1BO6fhq7GO1N1pktlDA9kgBSdZqx-OX_zAYW8mLGO_wPMmeSa2PjVOqF2mFlPL_UrVoqABvuQs_tt45nssTtuDUEJ5S51sge75RHbUmT5ufIPuriGVJiyrWCFPOmRgAQcveqrxxbRK3mJ9G7QEXCjrlOsPwWGIli9Zs',
-    alt: 'Macro editorial photograph of a freshly baked Midnight Belgian Chocolate Chunk Cookie on matte black slate.',
-  },
-  {
-    src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBgkxDZAP03mkVAcRuGbxkNb0ovFkLZXLWaviJNMiDCmE9tQ8x1IJO4_LAHhbAaPES9ROgq64FlMOqbNxmizMCY1Z7cVGYlNKGHanYbx6V5UJH_5iVa_kBhXRXSxJKIBFbAIasdwQfq1WrSXxAD1r1zpI7n1jtad_wH0H-Q2-F-TMot2QOn5amTvupKlm3sDBThNgvXyokzK74Tyh7TJj15TxlMXyxS5FdbN2hz6zJo',
-    alt: 'Close-up top-down shot of a chocolate chunk cookie showing caramelized edges on dark obsidian stone.',
-  },
-  {
-    src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB4MFEGUkDDQqwTjiWkdK2Yh2lbrJpkG5aNePP12A8QNfWzXuhAEdRz1laW9RmuTPxL7LjMDd1ltRvmg0TaWvgODw9SybzSE8DuyLqlVawwiGLThosDaocng3JTsbCCV_C1ZN9cBE_gTUOQUCxaxJf9mhs5GYasQckst1ep7y4slFIo3vwB-MxLU9nmPh6XTml3u2TD_Kv0onG5sKO7VBMl7fMCBClk7Np-uO-C4Wsu',
-    alt: 'Artisanal chocolate cookie broken in half revealing a gooey molten Belgian dark chocolate center.',
-  },
-  {
-    src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBt9UMI2r5NcJDW7AWzf0RXzofjDeXDG36Xb-fFn1dMq1-eU3vnDHilkLrgxnlvmh5ZIKr4fTzXH1g838-dWKjW20Q3Wu9gXBmddZdKt4GMvi1cXf-_Yx9CIMDl39BLU4SejeUviYYKlUxQpnHv-NIBkd9vLnKwdJN_YH_Ux18nidf0fz9E_R7DTGdcyqAsk4C6fJlpOyO3XyE3Osd53yvw7uOiOyHOGrTyJDRpzU90',
-    alt: 'Luxury matte black gift box of six chocolate chunk cookies tied with a gold satin ribbon and wax seal.',
-  },
-];
+import { getItems } from '../lib/api';
+import type { Product } from '../lib/types';
+import ProductImage from './product-image';
 
 const sizes = [
-  { label: 'Single', priceLabel: '$6.50', unit: '/ Single', value: 6.5 },
-  { label: 'Box of 6', priceLabel: '$36.00', unit: '/ Box of 6', value: 36 },
-  { label: 'Gift Tin of 12', priceLabel: '$68.00', unit: '/ Gift Tin of 12', value: 68 },
+  { label: 'Single', priceLabel: '₹6.50', unit: '/ Single', value: 6.5 },
+  { label: 'Box of 6', priceLabel: '₹36.00', unit: '/ Box of 6', value: 36 },
+  { label: 'Gift Tin of 12', priceLabel: '₹68.00', unit: '/ Gift Tin of 12', value: 68 },
 ];
 
 const bakes = ['Soft-Baked', 'Crisp Edge'];
@@ -39,21 +23,30 @@ type Tab = 'ingredients' | 'allergens' | 'reviews';
 export default function ProductPage() {
   const { addItem } = useCart();
   const router = useRouter();
-  const [activeImage, setActiveImage] = useState(0);
   const [size, setSize] = useState(sizes[1]);
   const [bake, setBake] = useState(bakes[0]);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [tab, setTab] = useState<Tab>('ingredients');
+  const [catalogItem, setCatalogItem] = useState<Product | null>(null);
+  const [catalogError, setCatalogError] = useState('');
+  const productImages = catalogItem?.imgUrl ? [catalogItem.imgUrl] : [];
+
+  useEffect(() => {
+    getItems().then((items) => setCatalogItem(items[0] ?? null)).catch((error: unknown) => {
+      setCatalogError(error instanceof Error ? error.message : 'Could not load product details.');
+    });
+  }, []);
 
   const handleAdd = () => {
+    if (!catalogItem) return;
     addItem(
       {
-        id: `midnight-belgian-${size.label}-${bake}`.toLowerCase().replace(/\s+/g, '-'),
-        name: 'Midnight Belgian Chocolate Chunk Cookie',
-        variant: `${size.label} · ${bake}`,
-        price: size.value,
-        image: gallery[0].src,
+        id: catalogItem?.itemId || '',
+        name: catalogItem?.name || '',
+        variant: `${size.label} Â· ${bake}`,
+        price: Number(catalogItem?.price) || 0,
+        image: catalogItem?.imgUrl || '',
       },
       quantity
     );
@@ -81,22 +74,22 @@ export default function ProductPage() {
                 Signature Confections
               </Link>
               <span>/</span>
-              <span className="text-primary">Midnight Belgian Chocolate Chunk</span>
+              <span className="text-primary">{catalogItem?.name || 'Loading product…'}</span>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-xl lg:gap-16 items-start">
               <div className="lg:col-span-7 flex flex-col gap-space-md relative">
                 <div className="hidden xl:flex items-center gap-space-sm absolute -left-10 top-6 [writing-mode:vertical-rl] rotate-180 text-outline font-label-md text-label-md uppercase tracking-widest select-none">
                   <span>Batch No. 09</span>
-                  <span className="text-primary">·</span>
+                  <span className="text-primary">Â·</span>
                   <span>72% Cacao</span>
                 </div>
                 <div className="relative w-full aspect-[4/5] bg-surface-container-low rounded-xl overflow-hidden shadow-xl group">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    alt={gallery[activeImage].alt}
+                  <ProductImage
+                    src={catalogItem?.imgUrl}
+                    alt={catalogItem?.name || 'Product image'}
+                    label={catalogItem?.itemId}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    src={gallery[activeImage].src}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/70 via-transparent to-transparent pointer-events-none" />
                   <div className="absolute bottom-6 left-6 flex items-center gap-space-sm bg-surface-container-lowest/85 backdrop-blur-md px-space-md py-space-xs rounded-full">
@@ -112,17 +105,14 @@ export default function ProductPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-4 gap-space-md">
-                  {gallery.map((image, index) => (
+                  {productImages.map((image) => (
                     <button
-                      key={image.src}
-                      className={`relative aspect-square rounded-lg overflow-hidden shadow-md transition-all duration-300 ${
-                        activeImage === index ? 'opacity-100 scale-[1.02] bg-surface-container-high' : 'opacity-60 hover:opacity-100 bg-surface-container'
-                      }`}
-                      onClick={() => setActiveImage(index)}
+                      key={image}
+                      aria-label={`View ${catalogItem?.name || 'product'} image`}
+                      className="relative aspect-square rounded-lg overflow-hidden shadow-md transition-all duration-300 opacity-100 scale-[1.02] bg-surface-container-high"
                       type="button"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img alt={image.alt} className="w-full h-full object-cover" src={image.src} />
+                      <ProductImage src={image} alt={catalogItem?.name || 'Product image'} label={catalogItem?.itemId} className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -130,9 +120,9 @@ export default function ProductPage() {
 
               <div className="lg:col-span-5 flex flex-col gap-space-lg lg:sticky lg:top-28">
                 <div className="flex flex-col gap-space-sm">
-                  <span className="font-label-md text-label-md uppercase text-primary">Dark Fantasy · Batch No. 09</span>
+                  <span className="font-label-md text-label-md uppercase text-primary">Dark Fantasy Â· Batch No. 09</span>
                   <h1 className="font-headline-lg text-headline-lg text-on-surface">
-                    Midnight Belgian Chocolate Chunk Cookie
+                    {catalogItem?.name || (catalogError ? 'Product unavailable' : 'Loading product…')}
                   </h1>
                   <div className="flex items-center gap-space-md pt-space-xs">
                     <div className="flex items-center gap-0.5 text-primary">
@@ -146,12 +136,12 @@ export default function ProductPage() {
                         </span>
                       ))}
                     </div>
-                    <span className="font-body-md text-body-md text-on-surface-variant">4.9 · 142 Tasting Notes</span>
+                    <span className="font-body-md text-body-md text-on-surface-variant">4.9 Â· 142 Tasting Notes</span>
                   </div>
                 </div>
 
                 <div className="flex items-baseline gap-space-md bg-surface-container-low px-space-lg py-space-md rounded-lg">
-                  <span className="font-price-display text-price-display text-primary">{size.priceLabel}</span>
+                  <span className="font-price-display text-price-display text-primary">{catalogItem ? `₹${Number(catalogItem.price).toLocaleString('en-IN')}` : '—'}</span>
                   <span className="font-body-md text-body-md text-on-surface-variant">{size.unit}</span>
                 </div>
 
@@ -233,6 +223,7 @@ export default function ProductPage() {
                     <button
                       className="flex-1 h-12 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg uppercase flex items-center justify-center gap-space-sm hover:bg-primary-fixed transition-colors duration-300 shadow-lg"
                       onClick={handleAdd}
+                      disabled={!catalogItem}
                       type="button"
                     >
                       <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
@@ -242,12 +233,14 @@ export default function ProductPage() {
                   <button
                     className="w-full h-12 rounded-lg bg-surface-container-high text-on-surface font-label-lg text-label-lg uppercase flex items-center justify-center gap-space-sm hover:bg-surface-bright transition-colors duration-300"
                     onClick={buyNow}
+                    disabled={!catalogItem}
                     type="button"
                   >
                     <span>Buy Now</span>
                     <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
                   </button>
                 </div>
+                {catalogError && <p role="alert" className="text-sm text-rose-300">{catalogError}</p>}
 
                 <div className="grid grid-cols-3 gap-space-sm pt-space-md">
                   {[
@@ -384,7 +377,7 @@ export default function ProductPage() {
                     </div>
                     <p className="font-body-lg text-body-lg text-on-surface-variant">
                       Enjoy within 5 days at room temperature in the sealed keepsake tin. For a molten hearth-fresh
-                      experience, warm at 325°F (165°C) for 3 minutes before serving.
+                      experience, warm at 325Â°F (165Â°C) for 3 minutes before serving.
                     </p>
                   </div>
                 </div>
@@ -397,19 +390,19 @@ export default function ProductPage() {
                       quote:
                         'The browned butter and 72% Belgian chunks create an almost savory depth. Three minutes in the oven makes it transcendent.',
                       author: 'Julian V.',
-                      variant: 'Box of 6 · Soft-Baked',
+                      variant: 'Box of 6 Â· Soft-Baked',
                     },
                     {
                       quote:
                         'Sent the Gift Tin of 12 to a client in Manhattan. The wax-sealed presentation alone felt like opening a fine timepiece.',
                       author: 'Elena M.',
-                      variant: 'Gift Tin · Crisp Edge',
+                      variant: 'Gift Tin Â· Crisp Edge',
                     },
                     {
                       quote:
-                        'Not overly sweet—just pure, velvety dark cacao and flaky sea salt. Pairs effortlessly with a late-night espresso.',
+                        'Not overly sweetâ€”just pure, velvety dark cacao and flaky sea salt. Pairs effortlessly with a late-night espresso.',
                       author: 'Marcus D.',
-                      variant: 'Box of 6 · Soft-Baked',
+                      variant: 'Box of 6 Â· Soft-Baked',
                     },
                   ].map((review) => (
                     <div
@@ -446,3 +439,5 @@ export default function ProductPage() {
     </>
   );
 }
+
+

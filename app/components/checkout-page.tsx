@@ -1,31 +1,59 @@
-'use client';
+﻿'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Footer from './footer';
 import Header from './header';
 import { useCart } from './cart-provider';
+import { formatPrice } from '../lib/money';
+import { createOrder } from '../lib/api';
+import ProductImage from './product-image';
 
 const WHATSAPP_NUMBER = '918089115659';
-const money = (amount: number) =>
-  `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+
 
 export default function CheckoutPage() {
   const { items, count, subtotal, updateQty, hydrated } = useCart();
+  const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState('');
+  const [orderId, setOrderId] = useState('');
 
   const message = useMemo(() => {
-    const lines = ['*NOCTURNE & NECTAR — PRIVATE ORDER*', '', '*Selection:*'];
+    const lines = ['*NOCTURNE & NECTAR - PRIVATE ORDER*', '', '*Selection:*'];
     if (!hydrated || items.length === 0) {
-      lines.push('• No items selected');
+      lines.push('- No items selected');
     } else {
       items.forEach((item) =>
-        lines.push(`• ${item.qty}x ${item.name} (${item.variant}) — ${money(item.price * item.qty)}`)
+        lines.push(`- ${item.qty}x ${item.name} (${item.variant}) - ${formatPrice(item.price * item.qty)}`)
       );
     }
-    lines.push('', `*Total:* ${money(subtotal)}`, '*Wax-Seal Keepsake:* Included', '', 'Please confirm availability and delivery details.');
+    lines.push('', `*Total:* ${formatPrice(subtotal)}`, '*Wax-Seal Keepsake:* Included', '', 'Please confirm availability and delivery details.');
     return lines.join('\n');
   }, [items, subtotal, hydrated]);
 
   const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+
+  async function continueToWhatsApp() {
+    setSubmitting(true);
+    setOrderError('');
+    const popup = window.open('about:blank', '_blank');
+    try {
+      const newOrderId = `ORD-${Date.now()}`;
+      await createOrder({
+        orderId: newOrderId,
+        items: items.map((item) => ({ itemId: item.id, quantity: item.qty, price: item.price })),
+      });
+      setOrderId(newOrderId);
+      const url = new URL(whatsappUrl);
+      url.searchParams.set('text', `${message}\n*Order reference:* ${newOrderId}`);
+      if (popup) popup.location.href = url.toString();
+      else window.location.href = url.toString();
+    } catch (error) {
+      popup?.close();
+      setOrderError(error instanceof Error ? error.message : 'Could not create your order. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <>
@@ -71,7 +99,7 @@ export default function CheckoutPage() {
                     <div className="bg-surface-container p-space-lg rounded-lg flex flex-col gap-space-xs">
                       <span className="material-symbols-outlined text-primary text-[20px]">payments</span>
                       <span className="font-title-md text-title-md text-on-surface">Total clear</span>
-                      <span className="font-body-md text-body-md text-on-surface-variant">Your USD total is prefilled.</span>
+                      <span className="font-body-md text-body-md text-on-surface-variant">Your total is prefilled in INR.</span>
                     </div>
                     <div className="bg-surface-container p-space-lg rounded-lg flex flex-col gap-space-xs">
                       <span className="material-symbols-outlined text-primary text-[20px]">verified</span>
@@ -114,17 +142,18 @@ export default function CheckoutPage() {
                         key={item.id}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
+                        <ProductImage
                           alt={item.name}
                           className="w-16 h-16 rounded-lg object-cover bg-surface-container-lowest shrink-0"
-                          src={item.image ?? ''}
+                          src={item.image}
+                          label={item.id}
                         />
                         <div className="flex-1 min-w-0">
                           <span className="font-label-md text-label-md uppercase text-on-surface-variant block">
                             {item.variant}
                           </span>
                           <h4 className="font-title-md text-title-md text-on-surface truncate">{item.name}</h4>
-                          <span className="font-body-md text-body-md text-primary">{money(item.price)}</span>
+                          <span className="font-body-md text-body-md text-primary">{formatPrice(item.price)}</span>
                         </div>
                         <div className="flex items-center gap-space-xs bg-surface-container-lowest rounded-lg p-1 shrink-0">
                           <button
@@ -133,7 +162,7 @@ export default function CheckoutPage() {
                             onClick={() => item.qty > 1 && updateQty(item.id, -1)}
                             type="button"
                           >
-                            −
+                            âˆ’
                           </button>
                           <span className="font-label-lg text-label-lg text-on-surface w-6 text-center">{item.qty}</span>
                           <button
@@ -157,7 +186,7 @@ export default function CheckoutPage() {
                   <div className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-sm">
                     <div className="flex items-center justify-between">
                       <span className="font-body-md text-body-md text-on-surface-variant">Subtotal</span>
-                      <span className="font-body-lg text-body-lg text-on-surface">{money(subtotal)}</span>
+                      <span className="font-body-lg text-body-lg text-on-surface">{formatPrice(subtotal)}</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="font-body-md text-body-md text-on-surface-variant">Chilled Velvet Courier</span>
@@ -166,7 +195,7 @@ export default function CheckoutPage() {
                     <div className="h-px bg-outline-variant/40 my-space-xs" />
                     <div className="flex items-center justify-between">
                       <span className="font-title-md text-title-md text-on-surface">Total Indulgence</span>
-                      <span className="font-price-display text-price-display text-primary">{money(subtotal)}</span>
+                      <span className="font-price-display text-price-display text-primary">{formatPrice(subtotal)}</span>
                     </div>
                   </div>
                 </div>
@@ -199,15 +228,19 @@ export default function CheckoutPage() {
                   </div>
 
                   {hydrated && items.length > 0 ? (
-                    <a
-                      className="w-full py-4 px-space-lg rounded-lg bg-primary hover:bg-primary-fixed text-on-primary font-label-lg text-label-lg uppercase tracking-widest flex items-center justify-center gap-space-sm shadow-lg transition-all duration-300"
-                      href={whatsappUrl}
-                      rel="noopener noreferrer"
-                      target="_blank"
+                    <>
+                    {orderError && <p role="alert" className="text-sm text-rose-300">{orderError}</p>}
+                    {orderId && <p role="status" className="text-sm text-emerald-300">Order {orderId} was saved. Your WhatsApp message is ready.</p>}
+                    <button
+                      className="w-full py-4 px-space-lg rounded-lg bg-primary hover:bg-primary-fixed text-on-primary font-label-lg text-label-lg uppercase tracking-widest flex items-center justify-center gap-space-sm shadow-lg transition-all duration-300 disabled:opacity-70"
+                      onClick={continueToWhatsApp}
+                      disabled={submitting}
+                      type="button"
                     >
                       <span className="material-symbols-outlined text-[20px]">send</span>
-                      <span>Chat on WhatsApp (8089115659)</span>
-                    </a>
+                      <span>{submitting ? 'Saving order…' : 'Chat on WhatsApp (8089115659)'}</span>
+                    </button>
+                    </>
                   ) : (
                     <button
                       className="w-full py-4 px-space-lg rounded-lg bg-primary text-on-primary font-label-lg text-label-lg uppercase tracking-widest flex items-center justify-center gap-space-sm shadow-lg opacity-50 cursor-not-allowed"
@@ -232,3 +265,5 @@ export default function CheckoutPage() {
     </>
   );
 }
+
+

@@ -1,21 +1,24 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Footer from './footer';
 import Header from './header';
 import { useCart } from './cart-provider';
+import { formatPrice } from '../lib/money';
+import ProductImage from './product-image';
+import { createOrder } from '../lib/api';
 
 const SHIPPING_FEE = 12;
-const WHATSAPP_NUMBER = '918089115659';
-const money = (value: number) =>
-  `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
 
 export default function CartPage() {
-  const { items, count, subtotal, updateQty, removeItem, hydrated } = useCart();
+  const { items, count, subtotal, updateQty, removeItem, hydrated, clear } = useCart();
   const [promo, setPromo] = useState('');
   const [discountRate, setDiscountRate] = useState(0);
   const [feedback, setFeedback] = useState('');
+  const [orderFeedback, setOrderFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const placingOrderRef = useRef(false);
 
   const shipping = subtotal >= 120 ? 0 : SHIPPING_FEE;
   const discount = subtotal * discountRate;
@@ -39,26 +42,31 @@ export default function CartPage() {
     }
   };
 
-  const openWhatsApp = () => {
-    if (!items.length) return;
-    const lines = items.map(
-      (item) => `• ${item.qty}x ${item.name} (${item.variant}) — ${money(item.price * item.qty)}`
-    );
-    const message = [
-      '*NOCTURNE & NECTAR — PRIVATE ORDER*',
-      '',
-      'I would like to reserve the following from my Cookie Bag:',
-      '',
-      ...lines,
-      '',
-      `Subtotal: ${money(subtotal)}`,
-      `Shipping: ${shipping === 0 ? 'Complimentary' : money(shipping)}`,
-      ...(discountRate > 0 ? [`Privilege Discount (15%): -${money(discount)}`] : []),
-      `Total: ${money(total)}`,
-      '',
-      'Please confirm availability and delivery details.',
-    ].join('\n');
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  const placeOrder = async () => {
+    if (!hydrated || !items.length || placingOrderRef.current) return;
+    placingOrderRef.current = true;
+    setPlacingOrder(true);
+    setOrderFeedback(null);
+    try {
+      const orderId = `ORD-${Date.now()}-${globalThis.crypto.randomUUID()}`;
+      const result = await createOrder({
+        orderId,
+        items: items.map((item) => ({ itemId: item.id, quantity: item.qty, price: item.price })),
+      });
+      if (result.success !== true) {
+        throw new Error(result.error || result.message || 'The order service did not confirm the order. Please try again.');
+      }
+      clear();
+      setOrderFeedback({ kind: 'success', message: `Order Placed Successfully · ${orderId}` });
+    } catch (error) {
+      setOrderFeedback({
+        kind: 'error',
+        message: error instanceof Error ? error.message : 'Could not place the order. Please try again.',
+      });
+    } finally {
+      placingOrderRef.current = false;
+      setPlacingOrder(false);
+    }
   };
 
   return (
@@ -94,14 +102,7 @@ export default function CartPage() {
                     key={item.id}
                   >
                     <div className="w-full sm:w-32 h-40 sm:h-32 rounded-lg overflow-hidden bg-surface-container-lowest shrink-0">
-                      {item.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          alt={item.name}
-                          className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-                          src={item.image}
-                        />
-                      ) : null}
+                      <ProductImage alt={item.name} className="w-full h-full object-cover transition-transform duration-500 hover:scale-105" src={item.image} label={item.id} />
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col gap-space-xs w-full">
                       <div className="flex items-start justify-between gap-space-md">
@@ -145,9 +146,9 @@ export default function CartPage() {
                         </div>
                         <div className="flex flex-col items-end">
                           <span className="font-price-display text-price-display text-primary">
-                            {money(item.price * item.qty)}
+                            {formatPrice(item.price * item.qty)}
                           </span>
-                          <span className="font-label-md text-label-md text-outline">{money(item.price)} / box</span>
+                          <span className="font-label-md text-label-md text-outline">{formatPrice(item.price)} / box</span>
                         </div>
                       </div>
                     </div>
@@ -204,37 +205,45 @@ export default function CartPage() {
                 <div className="flex flex-col gap-space-md py-space-md bg-surface-container rounded-lg p-space-md">
                   <div className="flex items-center justify-between">
                     <span className="font-body-md text-body-md text-on-surface-variant">Subtotal</span>
-                    <span className="font-body-lg text-body-lg text-on-surface">{money(subtotal)}</span>
+                    <span className="font-body-lg text-body-lg text-on-surface">{formatPrice(subtotal)}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="font-body-md text-body-md text-on-surface-variant">Estimated Shipping</span>
                     <span className="font-body-lg text-body-lg text-on-surface">
-                      {shipping === 0 ? 'Complimentary' : money(shipping)}
+                      {shipping === 0 ? 'Complimentary' : formatPrice(shipping)}
                     </span>
                   </div>
                   {discountRate > 0 && (
                     <div className="flex items-center justify-between text-primary">
                       <span className="font-body-md text-body-md">Privilege Discount (15%)</span>
-                      <span className="font-body-lg text-body-lg">-{money(discount)}</span>
+                      <span className="font-body-lg text-body-lg">-{formatPrice(discount)}</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between pt-space-sm">
                     <span className="font-title-md text-title-md text-on-surface">Total</span>
-                    <span className="font-price-display text-price-display text-primary">{money(total)}</span>
+                    <span className="font-price-display text-price-display text-primary">{formatPrice(total)}</span>
                   </div>
                 </div>
 
                 <button
                   className={`w-full py-4 px-space-lg bg-primary hover:bg-primary-fixed text-on-primary rounded-lg font-label-lg text-label-lg uppercase flex items-center justify-center gap-space-sm shadow-lg transition-all duration-300 ${
-                    items.length === 0 ? 'opacity-50 cursor-not-allowed' : ''
+                    items.length === 0 || placingOrder ? 'opacity-50 cursor-not-allowed' : ''
                   }`}
-                  disabled={items.length === 0}
-                  onClick={openWhatsApp}
+                  disabled={items.length === 0 || placingOrder}
+                  onClick={placeOrder}
                   type="button"
                 >
-                  <span className="material-symbols-outlined text-[20px]">chat</span>
-                  <span>Proceed to Secure Checkout</span>
+                  <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
+                  <span>{placingOrder ? 'Placing Order…' : 'Place Order'}</span>
                 </button>
+                {orderFeedback && (
+                  <p
+                    role={orderFeedback.kind === 'success' ? 'status' : 'alert'}
+                    className={`font-body-md text-body-md ${orderFeedback.kind === 'success' ? 'text-primary' : 'text-error'}`}
+                  >
+                    {orderFeedback.message}
+                  </p>
+                )}
                 <div className="flex items-center justify-center gap-space-sm text-on-surface-variant">
                   <span className="material-symbols-outlined text-[16px] text-primary">verified</span>
                   <span className="font-body-md text-body-md">Chilled courier dispatch &amp; wax-sealed packaging</span>
@@ -248,3 +257,4 @@ export default function CartPage() {
     </>
   );
 }
+
